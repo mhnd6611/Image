@@ -2,16 +2,18 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# ================= CONFIGURATION =================
+# ================ STREAM SETTINGS ================
 RESTREAM_KEY="re_12215822_event7443f45547114c8aaf6a9153b0da6831"
-RESTREAM_RTMP_URL="${RESTREAM_RTMP_URL:-rtmp://live.restream.io/live}"
+RESTREAM_RTMP_URL="rtmp://live.restream.io/live"
+RTMP_TARGET="${RESTREAM_RTMP_URL%/}/${RESTREAM_KEY}"
+
 AUDIO_URL="https://www.image2url.com/r2/default/audio/1796465109680-e6b6a911-a78a-43f0-8e81-26bbe4cd373b.mp3"
 
 WIDTH=1920
 HEIGHT=1080
 FPS=30
 DURATION=10800
-# =================================================
+# ================================================
 
 log() {
   echo "[$(date -u '+%H:%M:%S')] $*"
@@ -22,148 +24,35 @@ die() {
   exit 1
 }
 
-[[ -n "$RESTREAM_KEY" ]] || die "Missing Restream key"
-
-RTMP_TARGET="${RESTREAM_RTMP_URL%/}/${RESTREAM_KEY}"
 WORK="$(mktemp -d)"
-HTML="$WORK/index.html"
 AUDIO="$WORK/audio.mp3"
+MAIN_TEXT="$WORK/main.txt"
+SECOND_TEXT="$WORK/second.txt"
 
 cleanup() {
   set +e
   [[ -n "${FFPID:-}" ]] && kill -INT "$FFPID" 2>/dev/null
-  [[ -n "${BROWSER_PID:-}" ]] && kill "$BROWSER_PID" 2>/dev/null
-  [[ -n "${HTTP_PID:-}" ]] && kill "$HTTP_PID" 2>/dev/null
-  [[ -n "${XVFB_PID:-}" ]] && kill "$XVFB_PID" 2>/dev/null
   rm -rf "$WORK"
 }
 trap cleanup EXIT INT TERM
 
-# Generate animated scene automatically
-cat > "$HTML" <<'HTML'
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=1920,height=1080">
-<style>
-*{box-sizing:border-box}
-html,body{
- margin:0;width:1920px;height:1080px;overflow:hidden;
- font-family:"Noto Sans Arabic",Tahoma,sans-serif;color:#fff;
- background:#090811
-}
-body{
- background:
- radial-gradient(ellipse at 50% 45%,#281640 0%,#100d1d 45%,#07070c 100%);
-}
-canvas{position:absolute;inset:0;width:1920px;height:1080px}
-.glow{
- position:absolute;width:900px;height:900px;left:510px;top:90px;
- border:1px solid #8b5cf622;border-radius:50%;
- box-shadow:0 0 120px #8b5cf622;
- animation:breath 8s ease-in-out infinite alternate
-}
-.card{
- position:absolute;left:170px;right:170px;top:290px;height:500px;
- display:flex;flex-direction:column;align-items:center;justify-content:center;
- border:1px solid #a78bfa55;border-radius:38px;
- background:linear-gradient(135deg,#211833dd,#0c0b15ee);
- box-shadow:0 30px 100px #0008,inset 0 1px #ffffff22;
- animation:float 7s ease-in-out infinite
-}
-h1{
- font-size:62px;line-height:1.65;text-align:center;margin:0 65px;
- font-weight:900;text-shadow:0 0 30px #8b5cf644
-}
-p{
- font-size:35px;color:#d2c6e8;margin:35px 60px 0;text-align:center
-}
-.purple{color:#c4b5fd}
-.counter{
- position:absolute;top:55px;right:65px;padding:22px 28px;
- border:1px solid #a78bfa66;border-radius:20px;background:#171222dd;
- font:800 40px monospace;direction:ltr;text-shadow:0 0 25px #8b5cf6
-}
-.brand{
- position:absolute;top:65px;left:70px;font:900 28px Arial;
- letter-spacing:4px;color:#c4b5fd
-}
-.footer{
- position:absolute;bottom:55px;left:75px;right:75px;
- text-align:center;color:#8e81a8;font-size:20px
-}
-@keyframes breath{
- from{transform:scale(.96);opacity:.55}
- to{transform:scale(1.04);opacity:1}
-}
-@keyframes float{
- 0%,100%{transform:translateY(0)}
- 50%{transform:translateY(-10px)}
-}
-</style>
-</head>
-<body>
-<canvas id="fx" width="1920" height="1080"></canvas>
-<div class="glow"></div>
-<div class="brand">DRB7H • LIVE</div>
-<div id="clock" class="counter">00:00:00</div>
-<div class="card">
- <h1>بث دربحه في قناتي اليوتيوب<br>
- <span class="purple">الرابط في البايو</span></h1>
- <p>الي يبي بث دربحه في قناتي اليوتيوب الرابط في البايو</p>
-</div>
-<div class="footer">بث مباشر مستمر • DRB7H</div>
-<script>
-const clock=document.getElementById("clock");
-const start=performance.now();
+# Arabic text rendered directly into the video
+printf '%s\n' \
+  'بث دربحه في قناتي اليوتيوب' \
+  'الرابط في البايو' > "$MAIN_TEXT"
 
-function tick(){
- const s=Math.floor((performance.now()-start)/1000);
- const h=Math.floor(s/3600);
- const m=Math.floor((s%3600)/60);
- const v=s%60;
- clock.textContent=[h,m,v].map(x=>String(x).padStart(2,"0")).join(":");
- requestAnimationFrame(tick);
-}
-tick();
+printf '%s\n' \
+  'الي يبي بث دربحه في قناتي اليوتيوب الرابط في البايو' \
+  > "$SECOND_TEXT"
 
-const c=document.getElementById("fx");
-const ctx=c.getContext("2d");
-const pts=Array.from({length:100},()=>({
- x:Math.random()*1920,
- y:Math.random()*1080,
- r:Math.random()*2+.5,
- v:Math.random()*.45+.1
-}));
+log "Downloading background audio"
 
-function draw(){
- ctx.clearRect(0,0,1920,1080);
- for(const p of pts){
-  p.y-=p.v;
-  if(p.y<0)p.y=1080;
-  ctx.beginPath();
-  ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-  ctx.fillStyle="#c4b5fd88";
-  ctx.fill();
- }
- requestAnimationFrame(draw);
-}
-draw();
-</script>
-</body>
-</html>
-HTML
-
-log "Refreshing font cache"
-fc-cache -f >/dev/null 2>&1 || true
-
-log "Downloading audio"
 AUDIO_OK=0
 
 if curl -L --fail --silent --show-error \
-  --retry 3 --connect-timeout 15 \
+  --retry 3 --connect-timeout 20 \
   "$AUDIO_URL" -o "$AUDIO"; then
+
   if ffprobe -v error -select_streams a:0 \
     -show_entries stream=codec_type \
     -of csv=p=0 "$AUDIO" | grep -q audio; then
@@ -172,106 +61,67 @@ if curl -L --fail --silent --show-error \
 fi
 
 if [[ "$AUDIO_OK" == "1" ]]; then
-  AUDIO_ARGS=(-stream_loop -1 -re -i "$AUDIO")
+  log "Audio loaded successfully"
+  AUDIO_INPUT=(-stream_loop -1 -re -i "$AUDIO")
 else
   log "Audio unavailable; using silent stereo fallback"
-  AUDIO_ARGS=(-f lavfi -i "anullsrc=channel_layout=stereo:sample_rate=48000")
+  AUDIO_INPUT=(-f lavfi -i "anullsrc=channel_layout=stereo:sample_rate=48000")
 fi
 
-# Virtual display
-Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
-XVFB_PID=$!
-export DISPLAY=:99
-sleep 3
+FONT="/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
 
-# Local server for the generated page
-python3 -m http.server 8765 \
-  --directory "$WORK" --bind 127.0.0.1 &
-HTTP_PID=$!
+[[ -f "$FONT" ]] || FONT="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
-for i in $(seq 1 30); do
-  if curl -fsS http://127.0.0.1:8765/index.html >/dev/null; then
-    break
-  fi
-  sleep 1
-done
+log "Generating animated video directly with FFmpeg"
+log "No HTML, no browser, no screen capture"
 
-curl -fsS http://127.0.0.1:8765/index.html >/dev/null ||
-  die "Local scene server failed"
-
-# Chromium capture
-NODE_MODULES="${PLAYWRIGHT_NODE_MODULES:-$RUNNER_TEMP/stream-runtime/node_modules}"
-export NODE_PATH="$NODE_MODULES"
-
-cat > "$WORK/browser.cjs" <<'JS'
-const { chromium } = require("playwright");
-
-(async () => {
-  const browser = await chromium.launch({
-    headless: false,
-    args: [
-      "--no-sandbox",
-      "--disable-dev-shm-usage",
-      "--kiosk",
-      "--window-size=1920,1080",
-      "--force-device-scale-factor=1",
-      "--autoplay-policy=no-user-gesture-required"
-    ]
-  });
-
-  const page = await browser.newPage({
-    viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 1
-  });
-
-  await page.goto("http://127.0.0.1:8765/index.html", {
-    waitUntil: "load"
-  });
-
-  await page.evaluate(() => document.fonts.ready);
-  console.log("SCENE_READY");
-
-  await new Promise(() => {});
-})().catch(error => {
-  console.error(error);
-  process.exit(1);
-});
-JS
-
-node "$WORK/browser.cjs" >"$WORK/browser.log" 2>&1 &
-BROWSER_PID=$!
-
-for i in $(seq 1 30); do
-  if grep -q "SCENE_READY" "$WORK/browser.log"; then
-    break
-  fi
-  sleep 1
-done
-
-grep -q "SCENE_READY" "$WORK/browser.log" ||
-  die "Chromium failed to load the scene"
-
-log "Starting 180-minute RTMP broadcast"
+# Animated purple particles and waves
+VIDEO_FILTER="
+drawbox=x='W/2+sin(t*0.45)*430':y='H/2+cos(t*0.35)*250':w=520:h=520:color=0x8B5CF6@0.08:t=fill,
+drawbox=x='W/2+sin(t*0.30+2)*600':y='H/2+cos(t*0.25+1)*350':w=300:h=300:color=0xA78BFA@0.07:t=fill,
+drawbox=x='W/2+sin(t*0.70+4)*700':y='H/2+cos(t*0.50+3)*400':w=180:h=180:color=0x8B5CF6@0.10:t=fill,
+drawtext=fontfile=${FONT}:text='DRB7H  •  LIVE':fontsize=42:fontcolor=0xC4B5FD:x=90:y=75,
+drawtext=fontfile=${FONT}:textfile=${MAIN_TEXT}:reload=0:fontsize=68:fontcolor=white:line_spacing=24:x=(w-text_w)/2:y=350:shadowcolor=0x8B5CF6@0.35:shadowx=0:shadowy=3,
+drawtext=fontfile=${FONT}:textfile=${SECOND_TEXT}:reload=0:fontsize=38:fontcolor=0xD8D0E8:x=(w-text_w)/2:y=610:shadowcolor=black:shadowx=2:shadowy=2,
+drawtext=fontfile=${FONT}:text='%{pts\\:hms}':fontsize=48:fontcolor=white:box=1:boxcolor=0x171222@0.85:boxborderw=22:x=w-text_w-75:y=65,
+drawbox=x=0:y=0:w=iw:h=5:color=0x8B5CF6@0.75:t=fill,
+drawbox=x=0:y=ih-5:w=iw:h=5:color=0x8B5CF6@0.75:t=fill,
+format=yuv420p
+"
 
 remaining=$DURATION
 failures=0
 
 while (( remaining > 0 )); do
   began=$SECONDS
+
+  log "Connecting to Restream"
+
   set +e
 
   ffmpeg -hide_banner -loglevel warning -nostdin \
-    -thread_queue_size 1024 \
-    -f x11grab -draw_mouse 0 -framerate "$FPS" \
-    -video_size "${WIDTH}x${HEIGHT}" -i :99.0 \
-    "${AUDIO_ARGS[@]}" \
+    -re \
+    -f lavfi \
+    -i "color=c=#090811:s=${WIDTH}x${HEIGHT}:r=${FPS},noise=alls=5:allf=t+u" \
+    "${AUDIO_INPUT[@]}" \
+    -filter_complex "$VIDEO_FILTER" \
     -map 0:v:0 -map 1:a:0 \
     -t "$remaining" \
-    -c:v libx264 -preset veryfast -tune zerolatency \
-    -pix_fmt yuv420p -r "$FPS" \
-    -b:v 4500k -maxrate 4500k -bufsize 9000k \
-    -g 60 -keyint_min 60 -sc_threshold 0 \
-    -c:a aac -b:a 128k -ar 48000 -ac 2 \
+    -c:v libx264 \
+    -preset veryfast \
+    -tune zerolatency \
+    -pix_fmt yuv420p \
+    -r "$FPS" \
+    -b:v 4500k \
+    -maxrate 4500k \
+    -bufsize 9000k \
+    -g 60 \
+    -keyint_min 60 \
+    -sc_threshold 0 \
+    -c:a aac \
+    -b:a 128k \
+    -ar 48000 \
+    -ac 2 \
     -af "volume=0.30,aresample=48000" \
     -f flv "$RTMP_TARGET" &
   FFPID=$!
@@ -281,7 +131,11 @@ while (( remaining > 0 )); do
   set -e
 
   elapsed=$((SECONDS-began))
-  (( elapsed > remaining )) && elapsed=$remaining
+
+  if (( elapsed > remaining )); then
+    elapsed=$remaining
+  fi
+
   remaining=$((remaining-elapsed))
 
   if (( remaining <= 0 )); then
@@ -294,11 +148,12 @@ while (( remaining > 0 )); do
     failures=0
   fi
 
-  (( failures >= 20 )) &&
-    die "Repeated RTMP failures. Check Restream key and URL."
+  if (( failures >= 20 )); then
+    die "Too many connection failures. Check Restream settings."
+  fi
 
-  log "Connection interrupted; reconnecting in 5 seconds"
+  log "Stream interrupted. Reconnecting in 5 seconds."
   sleep 5
 done
 
-log "Broadcast completed"
+log "3-hour broadcast completed"
