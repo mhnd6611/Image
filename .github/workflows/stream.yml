@@ -1,5 +1,5 @@
 
-name: DRB7H - 3 Hour Restream
+name: DRB7H - Animated 3 Hour Restream
 
 on:
   workflow_dispatch:
@@ -16,21 +16,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
 
-    env:
-      RESTREAM_KEY: re_12215822_event7443f45547114c8aaf6a9153b0da6831
-      RESTREAM_RTMP_URL: rtmp://live.restream.io/live
-      AUDIO_URL: https://www.image2url.com/r2/default/audio/1796465109680-e6b6a911-a78a-43f0-8e81-26bbe4cd373b.mp3
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install dependencies
+      - name: Install FFmpeg and Arabic fonts
         shell: bash
         run: |
           set -euo pipefail
@@ -39,35 +29,25 @@ jobs:
 
           sudo apt-get install -y \
             ffmpeg \
-            xvfb \
-            x11-utils \
             curl \
-            python3 \
             fontconfig \
             fonts-noto-core \
             fonts-noto-extra \
-            fonts-noto-ui-core
+            fonts-dejavu-core
 
           fc-cache -f
 
-          mkdir -p "$RUNNER_TEMP/stream-runtime"
-
-          npm install \
-            --prefix "$RUNNER_TEMP/stream-runtime" \
-            --no-audit \
-            --no-fund \
-            playwright
-
-          sudo "$RUNNER_TEMP/stream-runtime/node_modules/.bin/playwright" install-deps chromium
-
-          "$RUNNER_TEMP/stream-runtime/node_modules/.bin/playwright" install chromium
-
-      - name: Run stream
+      - name: Verify FFmpeg Arabic text support
         shell: bash
         run: |
           set -euo pipefail
 
-          export PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/stream-runtime/node_modules"
+          ffmpeg -hide_banner -filters | grep drawtext
 
-          chmod +x ./stream.sh
+          chmod +x stream.sh
+
+      - name: Start animated broadcast
+        shell: bash
+        run: |
+          set -euo pipefail
           bash ./stream.sh
