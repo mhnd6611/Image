@@ -6,7 +6,6 @@ set -Eeuo pipefail
 RESTREAM_KEY="re_12215822_event7443f45547114c8aaf6a9153b0da6831"
 RESTREAM_RTMP_URL="rtmp://live.restream.io/live"
 RTMP_TARGET="${RESTREAM_RTMP_URL%/}/${RESTREAM_KEY}"
-
 AUDIO_URL="https://www.image2url.com/r2/default/audio/1796465109680-e6b6a911-a78a-43f0-8e81-26bbe4cd373b.mp3"
 
 WIDTH=1920
