@@ -1,0 +1,55 @@
+name: DRB7H - 3 Hour Animated Restream
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drb7h-restream-broadcast
+  cancel-in-progress: false
+
+jobs:
+  broadcast:
+    runs-on: ubuntu-latest
+    # GitHub-hosted jobs allow up to 360 minutes; 300 leaves recovery/setup margin.
+    timeout-minutes: 300
+    env:
+      RESTREAM_KEY: ${{ secrets.RESTREAM_KEY }}
+      RESTREAM_RTMP_URL: ${{ vars.RESTREAM_RTMP_URL }}
+      STREAM_DURATION_SECONDS: '10800'
+      AUDIO_URL: https://www.image2url.com/r2/default/audio/1796465109680-e6b6a911-a78a-43f0-8e81-26bbe4cd373b.mp3
+      PLAYWRIGHT_NODE_MODULES: ${{ runner.temp }}/stream-runtime/node_modules
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Install FFmpeg, Xvfb, Arabic fonts, and Chromium
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg xvfb x11-utils x11-xserver-utils \
+            curl ca-certificates python3 fontconfig \
+            fonts-noto-core fonts-noto-extra fonts-noto-ui-core
+          fc-cache -f
+
+          mkdir -p "$RUNNER_TEMP/stream-runtime"
+          npm install --prefix "$RUNNER_TEMP/stream-runtime" \
+            --no-audit --no-fund playwright
+
+          # Install Chromium's Linux system libraries, then the browser as the runner user.
+          sudo "$RUNNER_TEMP/stream-runtime/node_modules/.bin/playwright" install-deps chromium
+          "$RUNNER_TEMP/stream-runtime/node_modules/.bin/playwright" install chromium
+
+      - name: Run the 180-minute live stream
+        shell: bash
+        run: bash ./stream.sh
