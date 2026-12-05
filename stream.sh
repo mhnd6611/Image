@@ -3,7 +3,7 @@ set -euo pipefail
 
 # إعدادات Restream والبث
 RESTREAM_URL="${RESTREAM_URL:-rtmp://live.restream.io/live}"
-STREAM_KEY="${RESTREAM_KEY:-re_12394050_event67e185b829014094a368d4e64b5c4241}"
+STREAM_KEY="${RESTREAM_KEY:-re_12215822_event7443f45547114c8aaf6a9153b0da6831}"
 TARGET_RTMP="${RESTREAM_URL%/}/${STREAM_KEY}"
 
 # رابط الصوت المباشر ونسبة الصوت (30% = 0.30)
