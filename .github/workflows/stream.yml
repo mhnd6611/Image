@@ -1,4 +1,5 @@
-name: DRB7H - 3 Hour Animated Restream
+
+name: DRB7H - 3 Hour Restream
 
 on:
   workflow_dispatch:
@@ -7,49 +8,68 @@ permissions:
   contents: read
 
 concurrency:
-  group: drb7h-restream-broadcast
+  group: drb7h-restream
   cancel-in-progress: false
 
 jobs:
   broadcast:
     runs-on: ubuntu-latest
-    # GitHub-hosted jobs allow up to 360 minutes; 300 leaves recovery/setup margin.
     timeout-minutes: 300
+
     env:
       RESTREAM_KEY: ${{ secrets.RESTREAM_KEY }}
       RESTREAM_RTMP_URL: ${{ vars.RESTREAM_RTMP_URL }}
-      STREAM_DURATION_SECONDS: '10800'
+      STREAM_DURATION_SECONDS: "10800"
       AUDIO_URL: https://www.image2url.com/r2/default/audio/1796465109680-e6b6a911-a78a-43f0-8e81-26bbe4cd373b.mp3
-      PLAYWRIGHT_NODE_MODULES: ${{ runner.temp }}/stream-runtime/node_modules
 
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
 
-      - name: Install FFmpeg, Xvfb, Arabic fonts, and Chromium
+      - name: Install dependencies
         shell: bash
         run: |
-          set -Eeuo pipefail
+          set -euo pipefail
+
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            ffmpeg xvfb x11-utils x11-xserver-utils \
-            curl ca-certificates python3 fontconfig \
-            fonts-noto-core fonts-noto-extra fonts-noto-ui-core
+
+          sudo apt-get install -y \
+            ffmpeg \
+            xvfb \
+            x11-utils \
+            curl \
+            python3 \
+            fontconfig \
+            fonts-noto-core \
+            fonts-noto-extra \
+            fonts-noto-ui-core
+
           fc-cache -f
 
           mkdir -p "$RUNNER_TEMP/stream-runtime"
-          npm install --prefix "$RUNNER_TEMP/stream-runtime" \
-            --no-audit --no-fund playwright
 
-          # Install Chromium's Linux system libraries, then the browser as the runner user.
+          npm install \
+            --prefix "$RUNNER_TEMP/stream-runtime" \
+            --no-audit \
+            --no-fund \
+            playwright
+
           sudo "$RUNNER_TEMP/stream-runtime/node_modules/.bin/playwright" install-deps chromium
+
           "$RUNNER_TEMP/stream-runtime/node_modules/.bin/playwright" install chromium
 
-      - name: Run the 180-minute live stream
+      - name: Run stream
         shell: bash
-        run: bash ./stream.sh
+        run: |
+          set -euo pipefail
+
+          export PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/stream-runtime/node_modules"
+
+          chmod +x ./stream.sh
+          bash ./stream.sh
+ 
