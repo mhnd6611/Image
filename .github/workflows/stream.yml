@@ -1,5 +1,5 @@
 
-name: DRB7H - Video Loop Restream
+name: DRB7H - GitHub Video Loop
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: drb7h-video-restream
+  group: drb7h-video-loop
   cancel-in-progress: false
 
 jobs:
@@ -27,7 +27,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg curl
 
-      - name: Verify media tools
+      - name: Verify FFmpeg
         shell: bash
         run: |
           set -euo pipefail
@@ -35,7 +35,7 @@ jobs:
           ffprobe -version
           chmod +x stream.sh
 
-      - name: Start 3-hour video and audio loop
+      - name: Start 3-hour broadcast
         shell: bash
         run: |
           set -euo pipefail
